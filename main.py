@@ -6,6 +6,7 @@ from torchaudio import transforms
 import torch.nn.functional as F
 import io
 import soundfile as sf
+import streamlit as st
 
 
 class CheckAudio(nn.Module):
@@ -69,27 +70,55 @@ def change_audio(waveform, sample_rate):
 
 music_genre_app = FastAPI(title='Genre of music')
 
+st.title('GTZAN')
+st.text('Upload audio (.wav) to recognize sound')
 
-@music_genre_app.post('/predict/')
-async def predict(file: UploadFile = File(...)):
-    try:
-        data = await file.read()
-        if not data:
-            raise HTTPException(status_code=400, detail='Empty file')
-        waveform, sample_rate = sf.read(io.BytesIO(data), dtype='float32')
-        waveform = torch.tensor(waveform).T
+file = st.file_uploader('Upload a file', type=['wav'])
 
-        spec = change_audio(waveform, sample_rate).unsqueeze(0).to(device)
+if not file:
+    st.warning('Upload a file')
+else:
+    st.audio(file)
+    if st.button('Recognize'):
+        try:
+            data = file.read()
 
-        with torch.no_grad():
-            y_pred = model(spec)
-            pred_idx = torch.argmax(y_pred, dim=1).item()
-            predicted_class = genres[pred_idx]
+            waveform, sample_rate = sf.read(io.BytesIO(data), dtype='float32')
+            waveform = torch.tensor(waveform).T
 
-        return {f'Index: {pred_idx}, Genre: {predicted_class}'}
+            spec = change_audio(waveform, sample_rate).unsqueeze(0).to(device)
 
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f'Error: {e}')
+            with torch.no_grad():
+                y_pred = model(spec)
+                pred_idx = torch.argmax(y_pred, dim=1).item()
+                predicted_class = genres[pred_idx]
 
-if __name__ == '__main__':
-    uvicorn.run(music_genre_app, host='127.0.0.1', port=8000)
+            st.success(f'Index: {pred_idx}, Genre: {predicted_class}')
+
+        except Exception as e:
+            st.exception(f'Error: {e}')
+
+
+# @music_genre_app.post('/predict/')
+# async def predict(file: UploadFile = File(...)):
+#     try:
+#         data = await file.read()
+#         if not data:
+#             raise HTTPException(status_code=400, detail='Empty file')
+#         waveform, sample_rate = sf.read(io.BytesIO(data), dtype='float32')
+#         waveform = torch.tensor(waveform).T
+#
+#         spec = change_audio(waveform, sample_rate).unsqueeze(0).to(device)
+#
+#         with torch.no_grad():
+#             y_pred = model(spec)
+#             pred_idx = torch.argmax(y_pred, dim=1).item()
+#             predicted_class = genres[pred_idx]
+#
+#         return {f'Index: {pred_idx}, Genre: {predicted_class}'}
+#
+#     except Exception as e:
+#         raise HTTPException(status_code=500, detail=f'Error: {e}')
+#
+# if __name__ == '__main__':
+#     uvicorn.run(music_genre_app, host='127.0.0.1', port=8000)
